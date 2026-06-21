@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { action } from "./_generated/server";
 import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { streamText } from "ai";
 import { getModel } from "./lib/nim.js";
 import { webSearch } from "./lib/websearch.js";
@@ -26,11 +27,14 @@ export const ask = action({
     focusMode: focusModeValidator,
     modelId: v.optional(v.string()),
   },
-  handler: async (ctx, args) => {
+  handler: async (
+    ctx,
+    args,
+  ): Promise<{ threadId: Id<"threads">; messageId: Id<"messages"> }> => {
     const mode = focusModeById(args.focusMode);
     const modelId = args.modelId ?? DEFAULT_MODEL;
 
-    const threadId =
+    const threadId: Id<"threads"> =
       args.threadId ??
       (await ctx.runMutation(internal.threads.create, {
         title: deriveTitle(args.query),
@@ -41,9 +45,10 @@ export const ask = action({
       threadId,
       content: args.query,
     });
-    const messageId = await ctx.runMutation(internal.messages.createAssistant, {
-      threadId,
-    });
+    const messageId: Id<"messages"> = await ctx.runMutation(
+      internal.messages.createAssistant,
+      { threadId },
+    );
 
     try {
       // 1. Search (best-effort; empty array if disabled or it fails).
