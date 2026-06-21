@@ -1,0 +1,24 @@
+{
+  "name": "find-your-own-answer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An AI answer engine (Perplexica, but native-first) — Expo + Convex + NVIDIA NIM.",
+  "packageManager": "pnpm@11.5.1",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "mobile": "pnpm --filter mobile",
+    "backend": "pnpm --filter @fyoa/backend",
+    "backend:dev": "pnpm --filter @fyoa/backend dev"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.0",
+    "typescript": "~6.0.3"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "@fyoa/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./convex/_generated/api.js",
+  "scripts": {
+    "dev": "convex dev",
+    "deploy": "convex deploy",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ai-sdk/openai-compatible": "^1.0.19",
+    "ai": "^5.0.40",
+    "convex": "^1.25.4",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3"
+  }
+}
