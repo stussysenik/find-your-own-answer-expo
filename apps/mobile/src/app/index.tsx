@@ -1,98 +1,100 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useEffect, useState } from 'react';
+import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useAction, useMutation, useQuery } from 'convex/react';
+import { api } from '@fyoa/backend';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
+import { Composer } from '@/components/composer';
+import { EmptyState } from '@/components/empty-state';
+import { Header } from '@/components/header';
+import { MessageList } from '@/components/message-list';
+import { DEFAULT_MODEL, type FocusMode } from '@/lib/catalog';
+import type { Message } from '@/lib/types';
+import { useTheme } from '@/hooks/use-theme';
 
 export default function HomeScreen() {
+  const t = useTheme();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ thread?: string }>();
+  const threadId = typeof params.thread === 'string' ? params.thread : undefined;
+
+  const [focusMode, setFocusMode] = useState<FocusMode>('all');
+  const [modelId, setModelId] = useState<string>(DEFAULT_MODEL);
+  const [submitting, setSubmitting] = useState(false);
+
+  const start = useMutation(api.threads.start);
+  const ask = useAction(api.search.ask);
+  const messages = (useQuery(
+    api.messages.listByThread,
+    threadId ? { threadId: threadId as never } : 'skip',
+  ) ?? []) as Message[];
+
+  const last = messages[messages.length - 1];
+  const streaming =
+    last?.role === 'assistant' && (last.status === 'searching' || last.status === 'streaming');
+  const busy = submitting || streaming;
+
+  // Clear the transient "submitting" flag once the assistant turn materialises.
+  useEffect(() => {
+    if (last?.role === 'assistant') setSubmitting(false);
+  }, [last?._id, last?.status]);
+
+  async function submit(text: string, focus: FocusMode = focusMode) {
+    if (busy) return;
+    setSubmitting(true);
+    setFocusMode(focus);
+    try {
+      // Pre-create the thread so the messages subscription is live before the
+      // streaming action starts — the first answer streams token-by-token.
+      const id = threadId ?? (await start({ query: text, focusMode: focus }));
+      if (!threadId) router.setParams({ thread: id as string });
+      // Fire-and-forget: progress is observed through the reactive query, and
+      // failures land on the assistant message as status:"error".
+      void ask({ threadId: id as never, query: text, focusMode: focus, modelId });
+    } catch {
+      setSubmitting(false);
+    }
+  }
+
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+    <View style={[styles.root, { backgroundColor: t.background }]}>
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <Header
+          showNew={!!threadId}
+          onNew={() => router.setParams({ thread: undefined })}
+          onHistory={() => router.push('/history')}
+        />
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          keyboardVerticalOffset={insets.top + 8}>
+          {threadId ? (
+            <MessageList messages={messages} />
+          ) : (
+            <EmptyState onPick={(text, focus) => submit(text, focus)} />
+          )}
 
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
+          <View style={{ paddingBottom: insets.bottom }}>
+            <Composer
+              focusMode={focusMode}
+              onFocusModeChange={setFocusMode}
+              modelId={modelId}
+              onModelChange={setModelId}
+              onSubmit={(text) => submit(text)}
+              busy={busy}
+            />
+          </View>
+        </KeyboardAvoidingView>
       </SafeAreaView>
-    </ThemedView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
+  root: { flex: 1 },
+  safe: { flex: 1 },
+  flex: { flex: 1 },
 });

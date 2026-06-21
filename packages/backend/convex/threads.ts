@@ -17,6 +17,25 @@ export const get = query({
   handler: async (ctx, { threadId }) => ctx.db.get(threadId),
 });
 
+/**
+ * Public: create an empty thread up front so the client can subscribe to its
+ * messages *before* the streaming `search.ask` action runs. This is what makes
+ * the very first answer stream live instead of appearing all at once.
+ */
+export const start = mutation({
+  args: { query: v.string(), focusMode: focusModeValidator },
+  handler: async (ctx, { query, focusMode }) => {
+    const now = Date.now();
+    const title = query.trim().replace(/\s+/g, " ");
+    return await ctx.db.insert("threads", {
+      title: title.length > 60 ? `${title.slice(0, 57)}…` : title,
+      focusMode,
+      createdAt: now,
+      updatedAt: now,
+    });
+  },
+});
+
 export const remove = mutation({
   args: { threadId: v.id("threads") },
   handler: async (ctx, { threadId }) => {
